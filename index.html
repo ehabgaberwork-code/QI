@@ -966,7 +966,7 @@
         <div class="hub-card-icon">🔒</div>
         <div>
           <div class="hub-card-title">Supervisor Live Monitor</div>
-          <div class="hub-card-desc">Live cloud sync, overdue alerts, search &amp; Google Maps links</div>
+          <div class="hub-card-desc">Token-protected live cloud sync, overdue alerts &amp; Google Maps</div>
         </div>
       </button>
     </div>
@@ -1125,7 +1125,7 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.6.0";
+  const APP_VERSION = "1.7.0";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
   const OVERDUE_BREAK_MINUTES = 30;
 
@@ -1304,7 +1304,7 @@
     }
   }
 
-  /* ---------- Navigation (PIN Bypass Fixed) ---------- */
+  /* ---------- Navigation (PIN & Token Protected) ---------- */
   const SCREEN_META = {
     screenHub: { title: "Quality Investigators App", status: "Select a module..." },
     screenRegularity: { title: "Regularity Measurement", status: "Log arrival, then departure" },
@@ -1315,6 +1315,12 @@
   function navigateTo(screenId) {
     const validScreens = ["screenHub", "screenRegularity", "screenBreaks", "screenSupervisor"];
     if (!validScreens.includes(screenId)) screenId = "screenHub";
+
+    // Never allow Supervisor Monitor without a valid in-memory session token
+    if (screenId === "screenSupervisor" && !supervisorSessionToken) {
+      openSupervisorPinModal();
+      return;
+    }
 
     // Never persist screenSupervisor so a page refresh always requires PIN again
     if (screenId !== "screenSupervisor") {
@@ -1355,13 +1361,13 @@
     }
   }
 
-  /* ---------- Mandatory Cloud Sync with Real Server Confirmation ---------- */
-  async function sendCloudRequired(payload) {
+  /* ---------- Mandatory Cloud Sync (POST-Only, Real JSON Confirmation) ---------- */
+  async function postCloudJson(payload, timeoutMs = 15000) {
     if (!navigator.onLine) {
       throw new Error("OFFLINE");
     }
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       const resp = await fetch(CLOUD_SCRIPT_URL, {
         method: "POST",
@@ -1372,16 +1378,21 @@
       if (!resp.ok) {
         throw new Error("HTTP_" + resp.status);
       }
-      const data = await resp.json();
-      if (!data || data.ok !== true) {
-        const err = new Error(data && data.error ? data.error : "SERVER_REJECTED");
-        err.isServerMessage = Boolean(data && data.error);
-        throw err;
-      }
-      return data;
+      return await resp.json();
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
+  }
+
+  async function sendCloudRequired(payload) {
+    const data = await postCloudJson(payload, 15000);
+    if (!data || data.ok !== true) {
+      const err = new Error(data && data.error ? data.error : "SERVER_REJECTED");
+      err.isServerMessage = Boolean(data && data.error);
+      err.unauthorized = Boolean(data && (data.unauthorized || data.error === "UNAUTHORIZED"));
+      throw err;
+    }
+    return data;
   }
 
   /* ---------- CSV Share / Download Helper ---------- */
@@ -1544,7 +1555,6 @@
     arrivalBtn.classList.remove("error-highlight");
     arrivalBtn.classList.add("recorded");
 
-    // Reset departure if arrival was re-tapped so departure is never earlier than arrival
     departureTime = "";
     departureMs = 0;
     departureBtn.disabled = false;
@@ -1656,7 +1666,6 @@
       resetCurrentForm(true, false);
     };
 
-    // Wait for html2canvas to finish BEFORE resetting the form so screenshots are never blank
     if (typeof html2canvas !== "undefined") {
       isSavingRecord = true;
       saveRecordBtn.disabled = true;
@@ -1800,7 +1809,6 @@
     navigator.geolocation.getCurrentPosition(
       pos => handlePos(pos, false),
       () => {
-        // Fallback to network/Wi-Fi location for underground stations
         setGpsStatus("📡 Weak GPS signal — trying network location...", "warn");
         navigator.geolocation.getCurrentPosition(
           pos => handlePos(pos, true),
@@ -1819,23 +1827,13 @@
     return `BRK-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   }
 
+  // Checks ONLY this inspector's active status via POST (never exposes other inspectors or GPS)
   async function checkInspectorActiveBreakInCloud(inspectorName) {
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
-    try {
-      const resp = await fetch(CLOUD_SCRIPT_URL, {
-        cache: "no-store",
-        signal: controller ? controller.signal : undefined
-      });
-      if (!resp.ok) throw new Error("HTTP " + resp.status);
-      const data = await resp.json();
-      const rows = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
-      const deduped = deduplicateBreaks(rows);
-      const target = String(inspectorName || "").trim().toLowerCase();
-      return deduped.find(b => isBreakActive(b) && String(b.user || "").trim().toLowerCase() === target) || null;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
+    const res = await sendCloudRequired({
+      action: "CHECK_ACTIVE_BREAK",
+      user: inspectorName
+    });
+    return res.active ? res : null;
   }
 
   async function handleStartBreak() {
@@ -1878,15 +1876,14 @@
         );
         return;
       }
-    } catch {
+    } catch (err) {
       btnStartBreak.disabled = false;
       btnStartBreak.innerText = "🟢 Start Break";
       setGpsStatus("⚠️ Cloud check failed — network required", "err");
-      showNotice(
-        "Cloud Sync Failed",
-        "Could not verify active breaks on the server.\n\nPlease move to an area with good network coverage and try again.",
-        "📡"
-      );
+      const msg = err && err.isServerMessage
+        ? `Server message:\n${err.message}`
+        : "Could not verify active breaks on the server.\n\nPlease move to an area with good network coverage and try again.";
+      showNotice("Cloud Sync Failed", msg, "📡");
       return;
     }
 
@@ -2062,6 +2059,7 @@
   let currentSupervisorTab = "active";
   let historyDateFilter = "today";
   let historyCustomDate = "";
+  let supervisorSessionToken = "";
 
   const pinInput = document.getElementById("supervisorPinInput");
   const pinErrorMsg = document.getElementById("pinErrorMsg");
@@ -2123,26 +2121,6 @@
     document.getElementById("pinModal").classList.remove("open");
   }
 
-  async function verifyPinWithServer(pin) {
-    if (!navigator.onLine) {
-      throw new Error("OFFLINE");
-    }
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
-    try {
-      const resp = await fetch(CLOUD_SCRIPT_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ action: "VERIFY_PIN", pin }),
-        signal: controller ? controller.signal : undefined
-      });
-      if (!resp.ok) throw new Error("HTTP_" + resp.status);
-      return await resp.json();
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
-    }
-  }
-
   pinInput.addEventListener("input", async function () {
     if (isVerifyingPin) return;
     pinErrorMsg.className = "pin-error";
@@ -2164,12 +2142,23 @@
       pinErrorMsg.innerText = "🔍 Verifying PIN with server...";
 
       try {
-        const res = await verifyPinWithServer(val);
+        const res = await postCloudJson({ action: "VERIFY_PIN", pin: val }, 12000);
         if (!document.getElementById("pinModal").classList.contains("open")) return;
 
-        if (res && res.ok === true && res.valid === true) {
+        if (res && res.ok === true && res.valid === true && res.token) {
+          supervisorSessionToken = String(res.token);
           closeSupervisorPinModal();
           navigateTo("screenSupervisor");
+        } else if (res && res.ok === false && res.error) {
+          isVerifyingPin = false;
+          this.disabled = false;
+          pinErrorMsg.className = "pin-error";
+          pinErrorMsg.innerText = res.error;
+          this.classList.add("error-highlight", "shake");
+          setTimeout(() => {
+            this.value = "";
+            this.focus();
+          }, 350);
         } else if (res && res.ok === true && res.valid === false) {
           isVerifyingPin = false;
           this.disabled = false;
@@ -2466,7 +2455,22 @@
     }
   });
 
+  function handleSupervisorSessionExpired() {
+    supervisorSessionToken = "";
+    cloudBreaksData = [];
+    stopSupervisorAutoRefresh();
+    clearInterval(supervisorLiveTimerInterval);
+    navigateTo("screenHub");
+    showToast("🔒 Supervisor session expired. Please enter PIN again.", true);
+    openSupervisorPinModal();
+  }
+
   function loadBreaksFromCloud(isAutoRefresh = false) {
+    if (!supervisorSessionToken) {
+      handleSupervisorSessionExpired();
+      return;
+    }
+
     const container = document.getElementById("supervisorLogContainer");
     const refreshStatus = document.getElementById("supervisorRefreshStatus");
 
@@ -2477,13 +2481,9 @@
       refreshStatus.innerText = isAutoRefresh ? "🔄 Updating..." : "📡 Loading cloud data...";
     }
 
-    fetch(CLOUD_SCRIPT_URL, { cache: "no-store" })
-      .then(r => {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
+    sendCloudRequired({ action: "GET_BREAKS", token: supervisorSessionToken })
       .then(data => {
-        const rows = Array.isArray(data) ? data : (Array.isArray(data.data) ? data.data : []);
+        const rows = Array.isArray(data.data) ? data.data : [];
         cloudBreaksData = deduplicateBreaks(rows);
         renderSupervisorBreaks();
         if (refreshStatus) {
@@ -2491,7 +2491,11 @@
           refreshStatus.innerText = `✅ Last updated: ${timeStr} • Auto refresh every 30s`;
         }
       })
-      .catch(() => {
+      .catch(err => {
+        if (err && err.unauthorized) {
+          handleSupervisorSessionExpired();
+          return;
+        }
         if (!isAutoRefresh) {
           container.innerHTML = `<div class="empty-tab-message" style="color:#fecaca">⚠️ Error fetching from cloud. Tap Refresh Cloud to retry.</div>`;
         }
@@ -2523,7 +2527,7 @@
 
     currentSupervisorTab = safeGet("quality_hub_supervisor_tab") === "completed" ? "completed" : "active";
     const lastScreen = safeGet("quality_hub_last_screen", "screenHub");
-    // Security: never restore screenSupervisor without PIN
+    // Security: never restore screenSupervisor without PIN & valid session token
     navigateTo(lastScreen === "screenSupervisor" ? "screenHub" : lastScreen);
   });
 </script>
