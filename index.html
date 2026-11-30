@@ -661,36 +661,55 @@
 
     .supervisor-log-list {
       width: 100%;
-      max-height: 460px;
+      max-height: 500px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 7px;
       padding-right: 2px;
     }
 
     .supervisor-log-item {
       background: var(--surface);
       color: var(--ink);
-      border-radius: 12px;
-      padding: 12px 14px;
+      border-radius: 10px;
+      padding: 8px 10px;
       text-align: left;
-      font-size: 13px;
-      border-left: 5px solid var(--accent-orange);
+      font-size: 12px;
+      border-left: 4px solid var(--accent-orange);
       box-shadow: var(--shadow-sm);
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 4px;
+    }
+
+    .card-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .card-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+      font-size: 11.5px;
+      color: #334155;
     }
 
     .supervisor-log-item .user-title {
-      font-size: 15px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--bg-color);
+      line-height: 1.25;
+      min-width: 0;
     }
 
     .supervisor-log-item .station-sub {
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--muted);
     }
@@ -698,20 +717,22 @@
     .supervisor-log-item.active-break-card {
       border-left-color: #22c55e;
       background: linear-gradient(135deg, #ffffff 0%, #f0fdf4 100%);
-      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.24), 0 4px 12px rgba(34, 197, 94, 0.16);
+      box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.24), 0 3px 8px rgba(34, 197, 94, 0.14);
     }
 
     .supervisor-log-item.overdue-break-card {
       border-left-color: var(--danger);
       background: linear-gradient(135deg, #ffffff 0%, #fef2f2 100%);
-      box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35), 0 4px 14px rgba(220, 38, 38, 0.22);
+      box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.35), 0 3px 10px rgba(220, 38, 38, 0.2);
     }
 
     .status-badges-row {
       display: flex;
       align-items: center;
+      justify-content: flex-end;
       flex-wrap: wrap;
-      gap: 6px;
+      gap: 4px;
+      flex-shrink: 0;
     }
 
     .break-live-status,
@@ -719,14 +740,15 @@
     .break-overdue-badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       width: fit-content;
-      border-radius: 20px;
-      padding: 4px 10px;
-      font-size: 11px;
+      border-radius: 14px;
+      padding: 2px 7px;
+      font-size: 10px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
     }
 
     .break-live-status {
@@ -748,18 +770,18 @@
     }
 
     .break-live-lamp {
-      width: 10px;
-      height: 10px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #22c55e;
-      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18), 0 0 10px rgba(34, 197, 94, 0.9);
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18), 0 0 8px rgba(34, 197, 94, 0.9);
       animation: liveBreakBlink 1.1s ease-in-out infinite;
       flex-shrink: 0;
     }
 
     .overdue-break-card .break-live-lamp {
       background: #dc2626;
-      box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.2), 0 0 10px rgba(220, 38, 38, 0.9);
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.2), 0 0 8px rgba(220, 38, 38, 0.9);
     }
 
     @keyframes liveBreakBlink {
@@ -770,6 +792,8 @@
     .live-break-duration {
       color: #15803d;
       font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
     .overdue-break-card .live-break-duration {
@@ -779,9 +803,12 @@
     .card-actions-row {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 4px;
+      gap: 6px;
+      margin-top: 2px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(15, 41, 55, 0.08);
     }
 
     .map-link-btn {
@@ -790,7 +817,7 @@
       gap: 4px;
       background: #0284c7;
       color: #fff;
-      padding: 6px 12px;
+      padding: 4px 9px;
       border-radius: 6px;
       text-decoration: none;
       font-weight: 700;
@@ -804,12 +831,13 @@
       background: #dc2626;
       color: #fff;
       border: 0;
-      padding: 6px 12px;
+      padding: 4px 10px;
       border-radius: 6px;
       font-family: inherit;
       font-weight: 800;
       font-size: 11px;
       cursor: pointer;
+      margin-left: auto;
       transition: filter 0.15s ease, opacity 0.15s ease;
     }
 
@@ -1091,8 +1119,6 @@
       <input type="date" id="historyDatePicker" class="history-date-input" style="display:none" aria-label="Select specific date">
     </div>
 
-    <button class="btn btn-end-break" id="btnCloseAllActiveBreaks" type="button" style="padding:10px 14px;font-size:13px" onclick="confirmCloseAllActiveBreaks()" disabled>🛑 Close All Active Breaks (0)</button>
-
     <button class="btn btn-download-share" type="button" style="padding:10px 14px;font-size:14px" onclick="exportSupervisorBreaksExcel()">📤 Share / Export All Breaks (Excel)</button>
 
     <div id="supervisorLogContainer" class="supervisor-log-list" role="tabpanel"></div>
@@ -1161,7 +1187,7 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.9.0";
+  const APP_VERSION = "1.9.1";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
   const OVERDUE_BREAK_MINUTES = 30;
 
@@ -2174,7 +2200,6 @@
   let historyDateFilter = "today";
   let historyCustomDate = "";
   let supervisorSessionToken = "";
-  let isClosingAllBreaks = false;
   let closingSingleBreakKey = "";
 
   const pinInput = document.getElementById("supervisorPinInput");
@@ -2182,7 +2207,6 @@
   const supervisorSearchInput = document.getElementById("supervisorSearchInput");
   const historyFilterBar = document.getElementById("historyFilterBar");
   const historyDatePicker = document.getElementById("historyDatePicker");
-  const btnCloseAllActiveBreaks = document.getElementById("btnCloseAllActiveBreaks");
 
   function getTodayIsoDate() {
     const d = new Date();
@@ -2429,7 +2453,7 @@
     const tick = () => {
       document.querySelectorAll("[data-live-start]").forEach(el => {
         const sec = getLiveElapsedSeconds(el.dataset.liveStart, el.dataset.liveDate, el.dataset.liveTime);
-        el.innerText = "Live Duration: " + formatSecondsHMS(sec);
+        el.innerText = "⏱️ " + formatSecondsHMS(sec);
         const card = el.closest(".supervisor-log-item");
         if (card && sec >= OVERDUE_BREAK_MINUTES * 60 && !card.classList.contains("overdue-break-card")) {
           card.classList.add("overdue-break-card");
@@ -2437,7 +2461,7 @@
           if (badgeRow && !badgeRow.querySelector(".break-overdue-badge")) {
             const b = document.createElement("span");
             b.className = "break-overdue-badge";
-            b.innerText = `⚠️ Overdue (>${OVERDUE_BREAK_MINUTES}m)`;
+            b.innerText = `⚠️ >${OVERDUE_BREAK_MINUTES}m`;
             badgeRow.appendChild(b);
           }
         }
@@ -2460,7 +2484,7 @@
   }
 
   function confirmCloseSingleBreak(activeIndex) {
-    if (closingSingleBreakKey || isClosingAllBreaks) return;
+    if (closingSingleBreakKey) return;
     const targetBreak = visibleActiveBreaksList[activeIndex];
     if (!targetBreak) return;
 
@@ -2474,7 +2498,7 @@
   }
 
   async function closeSingleBreak(targetBreak) {
-    if (closingSingleBreakKey || isClosingAllBreaks) return;
+    if (closingSingleBreakKey) return;
     if (!supervisorSessionToken) {
       handleSupervisorSessionExpired();
       return;
@@ -2518,64 +2542,6 @@
     }
   }
 
-  function confirmCloseAllActiveBreaks() {
-    if (isClosingAllBreaks || closingSingleBreakKey) return;
-    const activeCount = cloudBreaksData.filter(isBreakActive).length;
-    if (!activeCount) {
-      showNotice("No Active Breaks", "There are currently no open breaks to close.");
-      return;
-    }
-    showConfirm(
-      "Close All Active Breaks?",
-      `This will force-close all ${activeCount} currently open break${activeCount > 1 ? "s" : ""} on the server using the current time (${get24HourTime()}).`,
-      "Close All",
-      () => closeAllActiveBreaks(),
-      "🛑"
-    );
-  }
-
-  async function closeAllActiveBreaks() {
-    if (isClosingAllBreaks) return;
-    if (!supervisorSessionToken) {
-      handleSupervisorSessionExpired();
-      return;
-    }
-    if (!navigator.onLine) {
-      showNotice("Internet Required", "Please connect to the internet to close active breaks.", "📡");
-      return;
-    }
-
-    isClosingAllBreaks = true;
-    btnCloseAllActiveBreaks.disabled = true;
-    btnCloseAllActiveBreaks.innerText = "⏳ Closing Active Breaks...";
-
-    try {
-      const nowDate = new Date();
-      const res = await sendCloudRequired({
-        action: "CLOSE_ALL_ACTIVE_BREAKS",
-        token: supervisorSessionToken,
-        endTime: get24HourTime(nowDate),
-        endTimestamp: nowDate.getTime(),
-        appVersion: APP_VERSION
-      });
-      const closed = Number(res.closedCount ?? 0);
-      showToast(closed > 0 ? `✅ Closed ${closed} active break${closed > 1 ? "s" : ""}!` : "ℹ️ No active breaks were open.");
-      loadBreaksFromCloud(false);
-    } catch (err) {
-      if (err && err.unauthorized) {
-        handleSupervisorSessionExpired();
-        return;
-      }
-      const msg = err && err.isServerMessage
-        ? `Server message:\n${err.message}`
-        : "Could not close active breaks on the server. Please check your connection and try again.";
-      showNotice("Close All Failed", msg, "📡");
-    } finally {
-      isClosingAllBreaks = false;
-      renderSupervisorBreaks();
-    }
-  }
-
   function renderSupervisorBreaks() {
     const container = document.getElementById("supervisorLogContainer");
     const query = (supervisorSearchInput.value || "").trim().toLowerCase();
@@ -2607,12 +2573,6 @@
     document.getElementById("activeBreaksCount").innerText = allActive.length;
     document.getElementById("completedBreaksCount").innerText = dateFilteredCompleted.length;
 
-    btnCloseAllActiveBreaks.style.display = currentSupervisorTab === "active" ? "inline-flex" : "none";
-    if (!isClosingAllBreaks) {
-      btnCloseAllActiveBreaks.disabled = allActive.length === 0 || Boolean(closingSingleBreakKey);
-      btnCloseAllActiveBreaks.innerText = `🛑 Close All Active Breaks (${allActive.length})`;
-    }
-
     const visibleBreaks = (currentSupervisorTab === "active" ? allActive : dateFilteredCompleted).filter(matchesSearch);
     visibleActiveBreaksList = currentSupervisorTab === "active" ? visibleBreaks : [];
 
@@ -2642,26 +2602,31 @@
 
       const statusHtml = active
         ? `<div class="status-badges-row">
-             <div class="break-live-status"><span class="break-live-lamp"></span><span>Still On Break</span></div>
-             ${isOverdue ? `<span class="break-overdue-badge">⚠️ Overdue (&gt;${OVERDUE_BREAK_MINUTES}m)</span>` : ""}
+             <div class="break-live-status"><span class="break-live-lamp"></span><span>On Break</span></div>
+             ${isOverdue ? `<span class="break-overdue-badge">⚠️ &gt;${OVERDUE_BREAK_MINUTES}m</span>` : ""}
            </div>`
-        : `<div class="status-badges-row"><div class="break-completed-status"><span>✅</span><span>Break Completed</span></div></div>`;
-
-      const timeHtml = active
-        ? `<div><strong>⏱️ Started:</strong> ${escapeHtml(formatCloudTime(b.startTime))}</div>
-           <div class="live-break-duration" data-live-start="${escapeHtml(b.startTimestamp)}" data-live-date="${escapeHtml(b.date)}" data-live-time="${escapeHtml(b.startTime)}">Live Duration: ${formatSecondsHMS(elapsedSec)}</div>`
-        : `<div><strong>⏱️ Time:</strong> ${escapeHtml(formatCloudTime(b.startTime))} ➔ ${escapeHtml(formatCloudTime(b.endTime))} (${escapeHtml(b.duration || "--")} mins)</div>`;
+        : `<div class="status-badges-row"><div class="break-completed-status"><span>✅</span><span>${escapeHtml(b.duration || "--")}m</span></div></div>`;
 
       const safeMapsUrl = typeof b.mapsUrl === "string" && /^https:\/\/maps\.google\.com\//i.test(b.mapsUrl) ? b.mapsUrl : "";
       const mapHtml = safeMapsUrl
-        ? `<a href="${escapeHtml(safeMapsUrl)}" target="_blank" rel="noopener noreferrer" class="map-link-btn">🗺️ View on Google Maps</a>`
+        ? `<a href="${escapeHtml(safeMapsUrl)}" target="_blank" rel="noopener noreferrer" class="map-link-btn">🗺️ Maps</a>`
         : "";
+
+      const metaRowHtml = active
+        ? `<div class="card-meta-row">
+             <span>📅 ${escapeHtml(formatCloudDate(b.date))} &bull; <strong>Start:</strong> ${escapeHtml(formatCloudTime(b.startTime))}</span>
+             <span class="live-break-duration" data-live-start="${escapeHtml(b.startTimestamp)}" data-live-date="${escapeHtml(b.date)}" data-live-time="${escapeHtml(b.startTime)}">⏱️ ${formatSecondsHMS(elapsedSec)}</span>
+           </div>`
+        : `<div class="card-meta-row">
+             <span>📅 ${escapeHtml(formatCloudDate(b.date))} &bull; ${escapeHtml(formatCloudTime(b.startTime))} ➔ ${escapeHtml(formatCloudTime(b.endTime))}</span>
+             ${mapHtml}
+           </div>`;
 
       const closeSingleHtml = active
-        ? `<button class="close-single-btn" type="button" onclick="confirmCloseSingleBreak(${idx})" ${isClosingAllBreaks || Boolean(closingSingleBreakKey) ? "disabled" : ""}>${isClosingThis ? "⏳ Closing..." : "🛑 Close Break"}</button>`
+        ? `<button class="close-single-btn" type="button" onclick="confirmCloseSingleBreak(${idx})" ${Boolean(closingSingleBreakKey) ? "disabled" : ""}>${isClosingThis ? "⏳ Closing..." : "🛑 Close Break"}</button>`
         : "";
 
-      const actionsHtml = (mapHtml || closeSingleHtml)
+      const actionsHtml = active && (mapHtml || closeSingleHtml)
         ? `<div class="card-actions-row">${mapHtml}${closeSingleHtml}</div>`
         : "";
 
@@ -2671,10 +2636,11 @@
 
       return `
         <div class="supervisor-log-item ${cardClass}">
-          ${statusHtml}
-          <div class="user-title">👤 ${escapeHtml(b.user || "Unknown Inspector")} &bull; <span class="station-sub">${escapeHtml(b.station || "--")}</span></div>
-          <div><strong>📅 Date:</strong> ${escapeHtml(formatCloudDate(b.date))}</div>
-          ${timeHtml}
+          <div class="card-top-row">
+            <div class="user-title">👤 ${escapeHtml(b.user || "Unknown Inspector")} &bull; <span class="station-sub">${escapeHtml(b.station || "--")}</span></div>
+            ${statusHtml}
+          </div>
+          ${metaRowHtml}
           ${actionsHtml}
         </div>
       `;
