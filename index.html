@@ -1057,6 +1057,8 @@
       <input type="date" id="historyDatePicker" class="history-date-input" style="display:none" aria-label="Select specific date">
     </div>
 
+    <button class="btn btn-end-break" id="btnCloseAllActiveBreaks" type="button" style="padding:10px 14px;font-size:13px" onclick="confirmCloseAllActiveBreaks()" disabled>🛑 Close All Active Breaks (0)</button>
+
     <button class="btn btn-download-share" type="button" style="padding:10px 14px;font-size:14px" onclick="exportSupervisorBreaksExcel()">📤 Share / Export All Breaks (Excel)</button>
 
     <div id="supervisorLogContainer" class="supervisor-log-list" role="tabpanel"></div>
@@ -1125,7 +1127,7 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.7.0";
+  const APP_VERSION = "1.8.0";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
   const OVERDUE_BREAK_MINUTES = 30;
 
@@ -1316,13 +1318,11 @@
     const validScreens = ["screenHub", "screenRegularity", "screenBreaks", "screenSupervisor"];
     if (!validScreens.includes(screenId)) screenId = "screenHub";
 
-    // Never allow Supervisor Monitor without a valid in-memory session token
     if (screenId === "screenSupervisor" && !supervisorSessionToken) {
       openSupervisorPinModal();
       return;
     }
 
-    // Never persist screenSupervisor so a page refresh always requires PIN again
     if (screenId !== "screenSupervisor") {
       safeSet("quality_hub_last_screen", screenId);
     } else {
@@ -1827,7 +1827,6 @@
     return `BRK-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
   }
 
-  // Checks ONLY this inspector's active status via POST (never exposes other inspectors or GPS)
   async function checkInspectorActiveBreakInCloud(inspectorName) {
     const res = await sendCloudRequired({
       action: "CHECK_ACTIVE_BREAK",
@@ -2060,12 +2059,14 @@
   let historyDateFilter = "today";
   let historyCustomDate = "";
   let supervisorSessionToken = "";
+  let isClosingAllBreaks = false;
 
   const pinInput = document.getElementById("supervisorPinInput");
   const pinErrorMsg = document.getElementById("pinErrorMsg");
   const supervisorSearchInput = document.getElementById("supervisorSearchInput");
   const historyFilterBar = document.getElementById("historyFilterBar");
   const historyDatePicker = document.getElementById("historyDatePicker");
+  const btnCloseAllActiveBreaks = document.getElementById("btnCloseAllActiveBreaks");
 
   function getTodayIsoDate() {
     const d = new Date();
@@ -2342,6 +2343,64 @@
     renderSupervisorBreaks();
   }
 
+  function confirmCloseAllActiveBreaks() {
+    if (isClosingAllBreaks) return;
+    const activeCount = cloudBreaksData.filter(isBreakActive).length;
+    if (!activeCount) {
+      showNotice("No Active Breaks", "There are currently no open breaks to close.");
+      return;
+    }
+    showConfirm(
+      "Close All Active Breaks?",
+      `This will force-close all ${activeCount} currently open break${activeCount > 1 ? "s" : ""} on the server using the current time (${get24HourTime()}).`,
+      "Close All",
+      () => closeAllActiveBreaks(),
+      "🛑"
+    );
+  }
+
+  async function closeAllActiveBreaks() {
+    if (isClosingAllBreaks) return;
+    if (!supervisorSessionToken) {
+      handleSupervisorSessionExpired();
+      return;
+    }
+    if (!navigator.onLine) {
+      showNotice("Internet Required", "Please connect to the internet to close active breaks.", "📡");
+      return;
+    }
+
+    isClosingAllBreaks = true;
+    btnCloseAllActiveBreaks.disabled = true;
+    btnCloseAllActiveBreaks.innerText = "⏳ Closing Active Breaks...";
+
+    try {
+      const nowDate = new Date();
+      const res = await sendCloudRequired({
+        action: "CLOSE_ALL_ACTIVE_BREAKS",
+        token: supervisorSessionToken,
+        endTime: get24HourTime(nowDate),
+        endTimestamp: nowDate.getTime(),
+        appVersion: APP_VERSION
+      });
+      const closed = Number(res.closedCount ?? 0);
+      showToast(closed > 0 ? `✅ Closed ${closed} active break${closed > 1 ? "s" : ""}!` : "ℹ️ No active breaks were open.");
+      loadBreaksFromCloud(false);
+    } catch (err) {
+      if (err && err.unauthorized) {
+        handleSupervisorSessionExpired();
+        return;
+      }
+      const msg = err && err.isServerMessage
+        ? `Server message:\n${err.message}`
+        : "Could not close active breaks on the server. Please check your connection and try again.";
+      showNotice("Close All Failed", msg, "📡");
+    } finally {
+      isClosingAllBreaks = false;
+      renderSupervisorBreaks();
+    }
+  }
+
   function renderSupervisorBreaks() {
     const container = document.getElementById("supervisorLogContainer");
     const query = (supervisorSearchInput.value || "").trim().toLowerCase();
@@ -2372,6 +2431,13 @@
     document.getElementById("supervisorTotalBadge").innerText = "Total Breaks: " + cloudBreaksData.length;
     document.getElementById("activeBreaksCount").innerText = allActive.length;
     document.getElementById("completedBreaksCount").innerText = dateFilteredCompleted.length;
+
+    // Show "Close All Active Breaks" button only on the On Break tab
+    btnCloseAllActiveBreaks.style.display = currentSupervisorTab === "active" ? "inline-flex" : "none";
+    if (!isClosingAllBreaks) {
+      btnCloseAllActiveBreaks.disabled = allActive.length === 0;
+      btnCloseAllActiveBreaks.innerText = `🛑 Close All Active Breaks (${allActive.length})`;
+    }
 
     const visibleBreaks = (currentSupervisorTab === "active" ? allActive : dateFilteredCompleted).filter(matchesSearch);
 
@@ -2527,7 +2593,6 @@
 
     currentSupervisorTab = safeGet("quality_hub_supervisor_tab") === "completed" ? "completed" : "active";
     const lastScreen = safeGet("quality_hub_last_screen", "screenHub");
-    // Security: never restore screenSupervisor without PIN & valid session token
     navigateTo(lastScreen === "screenSupervisor" ? "screenHub" : lastScreen);
   });
 </script>
