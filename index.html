@@ -912,6 +912,10 @@
       min-height: 16px;
     }
 
+    .pin-error.info {
+      color: var(--bg-color);
+    }
+
     @keyframes shake {
       0%, 100% { transform: translateX(0); }
       25% { transform: translateX(-6px); }
@@ -1121,9 +1125,8 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.5.1";
+  const APP_VERSION = "1.6.0";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
-  const SUPERVISOR_PIN = "5221";
   const OVERDUE_BREAK_MINUTES = 30;
 
   const INSPECTORS = [
@@ -1352,21 +1355,30 @@
     }
   }
 
-  /* ---------- Mandatory Cloud Sync (Online Required) ---------- */
+  /* ---------- Mandatory Cloud Sync with Real Server Confirmation ---------- */
   async function sendCloudRequired(payload) {
     if (!navigator.onLine) {
       throw new Error("OFFLINE");
     }
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 15000) : null;
     try {
-      await fetch(CLOUD_SCRIPT_URL, {
+      const resp = await fetch(CLOUD_SCRIPT_URL, {
         method: "POST",
-        mode: "no-cors",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload),
         signal: controller ? controller.signal : undefined
       });
+      if (!resp.ok) {
+        throw new Error("HTTP_" + resp.status);
+      }
+      const data = await resp.json();
+      if (!data || data.ok !== true) {
+        const err = new Error(data && data.error ? data.error : "SERVER_REJECTED");
+        err.isServerMessage = Boolean(data && data.error);
+        throw err;
+      }
+      return data;
     } finally {
       if (timeoutId) clearTimeout(timeoutId);
     }
@@ -1907,15 +1919,14 @@
             mapsUrl: breakGpsMapsUrl,
             appVersion: APP_VERSION
           });
-        } catch {
+        } catch (err) {
           btnStartBreak.disabled = false;
           btnStartBreak.innerText = "🟢 Start Break";
-          setGpsStatus("⚠️ Cloud sync failed — network required", "err");
-          showNotice(
-            "Cloud Sync Failed",
-            "Could not connect to the server to start your break.\n\nPlease move to an area with good network coverage and try again.",
-            "📡"
-          );
+          setGpsStatus("⚠️ Cloud sync failed — server did not confirm", "err");
+          const msg = err && err.isServerMessage
+            ? `Server rejected the request:\n${err.message}`
+            : "Could not get confirmation from the server to start your break.\n\nPlease move to an area with good network coverage and try again.";
+          showNotice("Cloud Sync Failed", msg, "📡");
           return;
         }
 
@@ -1999,15 +2010,14 @@
             mapsUrl: breakGpsMapsUrl,
             appVersion: APP_VERSION
           });
-        } catch {
+        } catch (err) {
           btnEndBreak.disabled = false;
           btnEndBreak.innerText = "🔴 End Break";
-          setGpsStatus("⚠️ Cloud sync failed — network required", "err");
-          showNotice(
-            "Cloud Sync Failed",
-            "Could not connect to the server to end your break.\n\nPlease move to an area with good network coverage and try again.",
-            "📡"
-          );
+          setGpsStatus("⚠️ Cloud sync failed — server did not confirm", "err");
+          const msg = err && err.isServerMessage
+            ? `Server rejected the request:\n${err.message}`
+            : "Could not get confirmation from the server to end your break.\n\nPlease move to an area with good network coverage and try again.";
+          showNotice("Cloud Sync Failed", msg, "📡");
           return;
         }
 
@@ -2094,8 +2104,13 @@
     renderSupervisorBreaks();
   });
 
+  let isVerifyingPin = false;
+
   function openSupervisorPinModal() {
+    isVerifyingPin = false;
+    pinInput.disabled = false;
     pinInput.value = "";
+    pinErrorMsg.className = "pin-error";
     pinErrorMsg.innerText = "";
     pinInput.classList.remove("error-highlight", "shake");
     document.getElementById("pinModal").classList.add("open");
@@ -2103,21 +2118,77 @@
   }
 
   function closeSupervisorPinModal() {
+    isVerifyingPin = false;
+    pinInput.disabled = false;
     document.getElementById("pinModal").classList.remove("open");
   }
 
-  pinInput.addEventListener("input", function () {
+  async function verifyPinWithServer(pin) {
+    if (!navigator.onLine) {
+      throw new Error("OFFLINE");
+    }
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+    try {
+      const resp = await fetch(CLOUD_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "VERIFY_PIN", pin }),
+        signal: controller ? controller.signal : undefined
+      });
+      if (!resp.ok) throw new Error("HTTP_" + resp.status);
+      return await resp.json();
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }
+
+  pinInput.addEventListener("input", async function () {
+    if (isVerifyingPin) return;
+    pinErrorMsg.className = "pin-error";
     pinErrorMsg.innerText = "";
     this.classList.remove("error-highlight", "shake");
     const val = this.value.replace(/[^0-9]/g, "");
     this.value = val;
 
     if (val.length === 4) {
-      if (val === SUPERVISOR_PIN) {
-        closeSupervisorPinModal();
-        navigateTo("screenSupervisor");
-      } else {
-        pinErrorMsg.innerText = "Incorrect PIN. Please try again.";
+      if (!navigator.onLine) {
+        pinErrorMsg.innerText = "Internet connection required to verify PIN.";
+        this.classList.add("error-highlight", "shake");
+        return;
+      }
+
+      isVerifyingPin = true;
+      this.disabled = true;
+      pinErrorMsg.className = "pin-error info";
+      pinErrorMsg.innerText = "🔍 Verifying PIN with server...";
+
+      try {
+        const res = await verifyPinWithServer(val);
+        if (!document.getElementById("pinModal").classList.contains("open")) return;
+
+        if (res && res.ok === true && res.valid === true) {
+          closeSupervisorPinModal();
+          navigateTo("screenSupervisor");
+        } else if (res && res.ok === true && res.valid === false) {
+          isVerifyingPin = false;
+          this.disabled = false;
+          pinErrorMsg.className = "pin-error";
+          pinErrorMsg.innerText = "Incorrect PIN. Please try again.";
+          this.classList.add("error-highlight", "shake");
+          setTimeout(() => {
+            this.value = "";
+            this.focus();
+          }, 350);
+        } else {
+          throw new Error("UNEXPECTED_RESPONSE");
+        }
+      } catch {
+        if (!document.getElementById("pinModal").classList.contains("open")) return;
+        isVerifyingPin = false;
+        this.disabled = false;
+        pinErrorMsg.className = "pin-error";
+        pinErrorMsg.innerText = "Could not verify PIN. Check internet connection.";
         this.classList.add("error-highlight", "shake");
         setTimeout(() => {
           this.value = "";
