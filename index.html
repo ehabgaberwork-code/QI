@@ -1121,7 +1121,7 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.5.0";
+  const APP_VERSION = "1.5.1";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
   const SUPERVISOR_PIN = "5221";
   const OVERDUE_BREAK_MINUTES = 30;
@@ -1649,7 +1649,33 @@
       isSavingRecord = true;
       saveRecordBtn.disabled = true;
       saveRecordBtn.innerText = "📸 Saving Snapshot...";
-      html2canvas(document.getElementById("appContainer"), { scale: 2 })
+      html2canvas(document.getElementById("appContainer"), {
+        scale: 2,
+        onclone: clonedDoc => {
+          const clonedInput = clonedDoc.getElementById("trainNumber");
+          if (clonedInput && clonedInput.parentNode) {
+            const cs = window.getComputedStyle(trainInput);
+            const rect = trainInput.getBoundingClientRect();
+            const div = clonedDoc.createElement("div");
+            div.textContent = trainNo;
+            div.style.width = "100%";
+            div.style.height = rect.height + "px";
+            div.style.display = "flex";
+            div.style.alignItems = "center";
+            div.style.justifyContent = "center";
+            div.style.fontFamily = cs.fontFamily;
+            div.style.fontSize = cs.fontSize;
+            div.style.fontWeight = cs.fontWeight;
+            div.style.color = cs.color;
+            div.style.background = cs.backgroundColor;
+            div.style.borderRadius = cs.borderRadius;
+            div.style.letterSpacing = cs.letterSpacing;
+            div.style.paddingLeft = cs.letterSpacing;
+            div.style.lineHeight = "1";
+            clonedInput.parentNode.replaceChild(div, clonedInput);
+          }
+        }
+      })
         .then(canvas => {
           const link = document.createElement("a");
           link.download = `Train_${trainNo}_${currentDateStr}.png`;
