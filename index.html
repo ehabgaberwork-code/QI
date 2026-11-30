@@ -120,6 +120,7 @@
     .supervisor-tab-btn:focus-visible,
     .filter-pill:focus-visible,
     .history-date-input:focus-visible,
+    .close-single-btn:focus-visible,
     .icon-btn:focus-visible {
       outline: 2px solid var(--warning);
       outline-offset: 2px;
@@ -775,8 +776,18 @@
       color: #b91c1c;
     }
 
+    .card-actions-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
     .map-link-btn {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       background: #0284c7;
       color: #fff;
       padding: 6px 12px;
@@ -784,8 +795,31 @@
       text-decoration: none;
       font-weight: 700;
       font-size: 11px;
-      margin-top: 4px;
-      align-self: flex-start;
+    }
+
+    .close-single-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #dc2626;
+      color: #fff;
+      border: 0;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-family: inherit;
+      font-weight: 800;
+      font-size: 11px;
+      cursor: pointer;
+      transition: filter 0.15s ease, opacity 0.15s ease;
+    }
+
+    .close-single-btn:hover:not(:disabled) {
+      filter: brightness(0.92);
+    }
+
+    .close-single-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     .empty-tab-message {
@@ -1127,7 +1161,7 @@
 </div>
 
 <script>
-  const APP_VERSION = "1.8.0";
+  const APP_VERSION = "1.9.0";
   const CLOUD_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxZCFVNqqDgpJpfLLyGnYH5et7bYU_ZRqyIsNp3vvbtYwwDpdhrTVTlrHEr1ZppaIMh7A/exec";
   const OVERDUE_BREAK_MINUTES = 30;
 
@@ -1350,6 +1384,8 @@
     if (screenId === "screenBreaks") {
       restoreActiveBreakSession();
       applySavedInspector();
+    } else {
+      stopBreakStatusSync();
     }
 
     if (screenId === "screenSupervisor") {
@@ -1728,6 +1764,8 @@
   let breakStartTime = "";
   let breakEndTime = "";
   let breakTimerInterval = null;
+  let breakStatusSyncInterval = null;
+  let isSyncingBreakStatus = false;
   let breakGpsCoords = "";
   let breakGpsMapsUrl = "";
   let activeBreakId = "";
@@ -1759,6 +1797,81 @@
     breakTimerInterval = setInterval(tick, 1000);
   }
 
+  function clearLocalActiveBreakUI() {
+    clearInterval(breakTimerInterval);
+    stopBreakStatusSync();
+    liveBreakTimer.innerText = "00:00:00";
+    ["active_break_id", "active_break_start_ms", "active_break_start_str", "active_break_user", "active_break_station"]
+      .forEach(safeRemove);
+
+    activeBreakId = "";
+    breakStartTime = "";
+    breakUserSelect.disabled = false;
+    breakStationSelect.disabled = false;
+    btnStartBreak.disabled = false;
+    btnStartBreak.innerText = "🟢 Start Break";
+    btnStartBreak.classList.remove("recorded");
+    btnEndBreak.disabled = true;
+    btnEndBreak.innerText = "🔴 End Break";
+    setGpsStatus("📍 GPS check mandatory to start/end break");
+  }
+
+  function stopBreakStatusSync() {
+    if (breakStatusSyncInterval) {
+      clearInterval(breakStatusSyncInterval);
+      breakStatusSyncInterval = null;
+    }
+  }
+
+  function startBreakStatusSync() {
+    stopBreakStatusSync();
+    breakStatusSyncInterval = setInterval(() => {
+      if (!document.hidden && document.getElementById("screenBreaks").classList.contains("active-screen")) {
+        syncActiveBreakStatusWithServer(false);
+      }
+    }, 30000);
+  }
+
+  async function syncActiveBreakStatusWithServer(showClosedNotice = true) {
+    if (isSyncingBreakStatus) return false;
+    const savedMs = safeGet("active_break_start_ms");
+    if (!savedMs || !navigator.onLine) return false;
+
+    const u = safeGet("active_break_user") || breakUserSelect.value;
+    const bId = safeGet("active_break_id") || activeBreakId || "";
+    if (!u) return false;
+
+    isSyncingBreakStatus = true;
+    try {
+      const res = await sendCloudRequired({
+        action: "CHECK_ACTIVE_BREAK",
+        user: u,
+        breakId: bId
+      });
+      // Only stop the local break when server explicitly confirms it is no longer active
+      if (res && res.ok === true && res.active === false) {
+        clearLocalActiveBreakUI();
+        const closedAt = res.endTime ? `\nClosed at: ${formatCloudTime(res.endTime)}` : "";
+        const durText = res.duration ? `\nDuration: ${res.duration} mins` : "";
+        if (showClosedNotice) {
+          showNotice(
+            "Break Closed by Supervisor",
+            `Your active break was closed by the supervisor.${closedAt}${durText}`,
+            "🛑"
+          );
+        } else {
+          showToast("🛑 Break closed by supervisor", true);
+        }
+        return true;
+      }
+    } catch {
+      // Ignore transient network errors during background check; never falsely stop local timer
+    } finally {
+      isSyncingBreakStatus = false;
+    }
+    return false;
+  }
+
   function restoreActiveBreakSession() {
     const savedMs = safeGet("active_break_start_ms");
     if (savedMs) {
@@ -1774,16 +1887,10 @@
       btnEndBreak.disabled = false;
       setGpsStatus("🟢 Break is currently active");
       startTimerEngine(Number(savedMs));
+      startBreakStatusSync();
+      syncActiveBreakStatusWithServer(true);
     } else {
-      clearInterval(breakTimerInterval);
-      liveBreakTimer.innerText = "00:00:00";
-      breakUserSelect.disabled = false;
-      breakStationSelect.disabled = false;
-      btnStartBreak.disabled = false;
-      btnStartBreak.innerText = "🟢 Start Break";
-      btnStartBreak.classList.remove("recorded");
-      btnEndBreak.disabled = true;
-      setGpsStatus("📍 GPS check mandatory to start/end break");
+      clearLocalActiveBreakUI();
     }
   }
 
@@ -1942,6 +2049,7 @@
         btnEndBreak.disabled = false;
         setGpsStatus("🟢 Break is currently active");
         startTimerEngine(now);
+        startBreakStatusSync();
         showToast("🟢 Break Started & Live Monitor Updated!");
       },
       errMsg => {
@@ -1952,7 +2060,7 @@
     );
   }
 
-  function handleEndBreak() {
+  async function handleEndBreak() {
     const startMs = safeGet("active_break_start_ms");
     if (!startMs) {
       showNotice("No Active Break", "Tap Start Break first.");
@@ -1972,6 +2080,14 @@
     const savedStartStr = breakStartTime || safeGet("active_break_start_str") || "";
 
     btnEndBreak.disabled = true;
+    btnEndBreak.innerText = "🔍 Checking Break Status...";
+
+    // Check first if supervisor already closed this break on the server
+    const alreadyClosedBySupervisor = await syncActiveBreakStatusWithServer(true);
+    if (alreadyClosedBySupervisor) {
+      return;
+    }
+
     btnEndBreak.innerText = "⏳ Verifying GPS...";
 
     requestGpsLocation(
@@ -1989,8 +2105,9 @@
         activeBreakId = safeGet("active_break_id") || activeBreakId;
 
         btnEndBreak.innerText = "☁️ Syncing to Cloud...";
+        let serverRes;
         try {
-          await sendCloudRequired({
+          serverRes = await sendCloudRequired({
             action: "END_BREAK",
             breakId: activeBreakId,
             status: "COMPLETED",
@@ -2017,27 +2134,24 @@
           return;
         }
 
+        clearLocalActiveBreakUI();
+
+        if (serverRes && serverRes.alreadyClosed) {
+          const closedAt = serverRes.endTime ? `\nClosed at: ${formatCloudTime(serverRes.endTime)}` : "";
+          showNotice(
+            "Break Already Closed",
+            `This break was already closed by the supervisor.${closedAt}`,
+            "🛑"
+          );
+          return;
+        }
+
         document.getElementById("modalDurationText").innerText = `${hours} Hours & ${mins} Mins`;
         document.getElementById("modalSummaryUser").innerText = u;
         document.getElementById("modalSummaryStation").innerText = st;
         document.getElementById("modalSummaryTime").innerText = `${savedStartStr} ➔ ${breakEndTime}`;
         document.getElementById("modalSummarySync").innerText = "✅ Synced to Cloud";
         document.getElementById("breakSummaryModal").classList.add("open");
-
-        clearInterval(breakTimerInterval);
-        liveBreakTimer.innerText = "00:00:00";
-        ["active_break_id", "active_break_start_ms", "active_break_start_str", "active_break_user", "active_break_station"]
-          .forEach(safeRemove);
-
-        activeBreakId = "";
-        breakUserSelect.disabled = false;
-        breakStationSelect.disabled = false;
-        btnStartBreak.disabled = false;
-        btnStartBreak.innerText = "🟢 Start Break";
-        btnStartBreak.classList.remove("recorded");
-        btnEndBreak.disabled = true;
-        btnEndBreak.innerText = "🔴 End Break";
-        setGpsStatus("📍 GPS check mandatory to start/end break");
       },
       errMsg => {
         btnEndBreak.disabled = false;
@@ -2053,6 +2167,7 @@
 
   /* ---------- Supervisor Live Monitor Module ---------- */
   let cloudBreaksData = [];
+  let visibleActiveBreaksList = [];
   let supervisorLiveTimerInterval = null;
   let supervisorAutoRefreshInterval = null;
   let currentSupervisorTab = "active";
@@ -2060,6 +2175,7 @@
   let historyCustomDate = "";
   let supervisorSessionToken = "";
   let isClosingAllBreaks = false;
+  let closingSingleBreakKey = "";
 
   const pinInput = document.getElementById("supervisorPinInput");
   const pinErrorMsg = document.getElementById("pinErrorMsg");
@@ -2343,8 +2459,67 @@
     renderSupervisorBreaks();
   }
 
+  function confirmCloseSingleBreak(activeIndex) {
+    if (closingSingleBreakKey || isClosingAllBreaks) return;
+    const targetBreak = visibleActiveBreaksList[activeIndex];
+    if (!targetBreak) return;
+
+    showConfirm(
+      "Close This Break?",
+      `Force-close ${targetBreak.user || "Inspector"}'s break at ${targetBreak.station || "--"} using the current time (${get24HourTime()})?`,
+      "Close Break",
+      () => closeSingleBreak(targetBreak),
+      "🛑"
+    );
+  }
+
+  async function closeSingleBreak(targetBreak) {
+    if (closingSingleBreakKey || isClosingAllBreaks) return;
+    if (!supervisorSessionToken) {
+      handleSupervisorSessionExpired();
+      return;
+    }
+    if (!navigator.onLine) {
+      showNotice("Internet Required", "Please connect to the internet to close this break.", "📡");
+      return;
+    }
+
+    closingSingleBreakKey = breakMatchKey(targetBreak);
+    renderSupervisorBreaks();
+
+    try {
+      const nowDate = new Date();
+      await sendCloudRequired({
+        action: "CLOSE_SINGLE_BREAK",
+        token: supervisorSessionToken,
+        breakId: targetBreak.breakId || "",
+        user: targetBreak.user || "",
+        station: targetBreak.station || "",
+        date: targetBreak.date || "",
+        startTime: targetBreak.startTime || "",
+        endTime: get24HourTime(nowDate),
+        endTimestamp: nowDate.getTime(),
+        appVersion: APP_VERSION
+      });
+      showToast(`✅ Closed break for ${targetBreak.user || "Inspector"}!`);
+      loadBreaksFromCloud(false);
+    } catch (err) {
+      if (err && err.unauthorized) {
+        handleSupervisorSessionExpired();
+        return;
+      }
+      const msg = err && err.isServerMessage
+        ? `Server message:\n${err.message}`
+        : "Could not close this break on the server. Please check your connection and try again.";
+      showNotice("Close Break Failed", msg, "📡");
+    } finally {
+      closingSingleBreakKey = "";
+      renderSupervisorBreaks();
+    }
+  }
+
   function confirmCloseAllActiveBreaks() {
-    if (isClosingAllBreaks) return;
+    if (isClosingAllBreaks || closingSingleBreakKey) return;
     const activeCount = cloudBreaksData.filter(isBreakActive).length;
     if (!activeCount) {
       showNotice("No Active Breaks", "There are currently no open breaks to close.");
@@ -2432,14 +2607,14 @@
     document.getElementById("activeBreaksCount").innerText = allActive.length;
     document.getElementById("completedBreaksCount").innerText = dateFilteredCompleted.length;
 
-    // Show "Close All Active Breaks" button only on the On Break tab
     btnCloseAllActiveBreaks.style.display = currentSupervisorTab === "active" ? "inline-flex" : "none";
     if (!isClosingAllBreaks) {
-      btnCloseAllActiveBreaks.disabled = allActive.length === 0;
+      btnCloseAllActiveBreaks.disabled = allActive.length === 0 || Boolean(closingSingleBreakKey);
       btnCloseAllActiveBreaks.innerText = `🛑 Close All Active Breaks (${allActive.length})`;
     }
 
     const visibleBreaks = (currentSupervisorTab === "active" ? allActive : dateFilteredCompleted).filter(matchesSearch);
+    visibleActiveBreaksList = currentSupervisorTab === "active" ? visibleBreaks : [];
 
     if (!visibleBreaks.length) {
       let msg;
@@ -2459,10 +2634,11 @@
       return;
     }
 
-    container.innerHTML = visibleBreaks.map(b => {
+    container.innerHTML = visibleBreaks.map((b, idx) => {
       const active = isBreakActive(b);
       const elapsedSec = active ? getLiveElapsedSeconds(b.startTimestamp, b.date, b.startTime) : -1;
       const isOverdue = active && elapsedSec >= OVERDUE_BREAK_MINUTES * 60;
+      const isClosingThis = active && closingSingleBreakKey === breakMatchKey(b);
 
       const statusHtml = active
         ? `<div class="status-badges-row">
@@ -2481,6 +2657,14 @@
         ? `<a href="${escapeHtml(safeMapsUrl)}" target="_blank" rel="noopener noreferrer" class="map-link-btn">🗺️ View on Google Maps</a>`
         : "";
 
+      const closeSingleHtml = active
+        ? `<button class="close-single-btn" type="button" onclick="confirmCloseSingleBreak(${idx})" ${isClosingAllBreaks || Boolean(closingSingleBreakKey) ? "disabled" : ""}>${isClosingThis ? "⏳ Closing..." : "🛑 Close Break"}</button>`
+        : "";
+
+      const actionsHtml = (mapHtml || closeSingleHtml)
+        ? `<div class="card-actions-row">${mapHtml}${closeSingleHtml}</div>`
+        : "";
+
       const cardClass = active
         ? (isOverdue ? "active-break-card overdue-break-card" : "active-break-card")
         : "";
@@ -2491,7 +2675,7 @@
           <div class="user-title">👤 ${escapeHtml(b.user || "Unknown Inspector")} &bull; <span class="station-sub">${escapeHtml(b.station || "--")}</span></div>
           <div><strong>📅 Date:</strong> ${escapeHtml(formatCloudDate(b.date))}</div>
           ${timeHtml}
-          ${mapHtml}
+          ${actionsHtml}
         </div>
       `;
     }).join("");
@@ -2516,8 +2700,12 @@
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && document.getElementById("screenSupervisor").classList.contains("active-screen")) {
+    if (document.hidden) return;
+    if (document.getElementById("screenSupervisor").classList.contains("active-screen")) {
       loadBreaksFromCloud(true);
+    }
+    if (document.getElementById("screenBreaks").classList.contains("active-screen")) {
+      syncActiveBreakStatusWithServer(true);
     }
   });
 
